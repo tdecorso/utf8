@@ -21,6 +21,9 @@ int utf8_encode(utf8_char c, char *out, size_t* at, size_t len);
  */
 int utf8_decode(const char* buffer, size_t len, size_t* at, utf8_char *out);
 
+/*
+ *  Dynamic array of UTF-8 codepoints.
+ */
 typedef struct array utf8_string;
 
 /*
@@ -44,5 +47,11 @@ void utf8_string_destroy(utf8_string *s);
  *  Releases memory for stack-allocated string. Use 'utf8_string_destroy' for heap-allocated strings. Safe on NULL.
  */
 void utf8_string_free(utf8_string *s);
+
+/*
+ *  Encode the given utf-8 string in a heap-allocated char buffer.
+ *  Returns 0 on success, 1 otherwise.
+ */
+int utf8_string_serialize(utf8_string *s, char **out);
 
 #endif // H_UTF8

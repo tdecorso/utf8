@@ -234,3 +234,39 @@ int utf8_string_init(utf8_string *s, const char* buffer, size_t len) {
     }
     return 0;
 }
+
+int utf8_string_serialize(utf8_string *s, char **out) {
+    if (!s || !out) return 1;
+    *out = NULL;
+    if (s->count && !s->data) return 1;
+
+    size_t total = 0;
+    for (size_t i = 0; i < s->count; i++) {
+        utf8_char *c = array_at(s, i);
+        if (!c) return 1;
+        size_t n = utf8_len(*c);
+        if (n == SIZE_MAX) return 1;
+        if (total > SIZE_MAX - n) return 1;
+        total += n;
+    }
+
+    if (total == SIZE_MAX) return 1;
+    char *buf = malloc(total + 1);
+    if (!buf) return 1;
+
+    size_t at = 0;
+    for (size_t i = 0; i < s->count; i++) {
+        utf8_char *c = array_at(s, i);
+        if (!c) {
+            free(buf);
+            return 1;
+        }
+        if (utf8_encode(*c, buf, &at, total)) {
+            free(buf);
+            return 1;
+        }
+    }
+    buf[at] = '\0';
+    *out = buf;
+    return 0;
+}
