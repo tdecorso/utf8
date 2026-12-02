@@ -4,7 +4,9 @@ project(utf8 LANGUAGES C VERSION 0.1.0)
 
 include_directories(include)
 
+add_library(array src/array.c)
 add_library(utf8 src/utf8.c)
+target_link_libraries(utf8 PRIVATE array)
 
 add_executable(demo src/main.c)
 target_link_libraries(demo PRIVATE utf8)

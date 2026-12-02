@@ -1,4 +1,6 @@
 #include "utf8.h"
+#include "array.h"
+#include <stdlib.h>
 
 static size_t utf8_len(utf8_char c) {
     if (c <= 0x0007F)                  return 1;
@@ -188,141 +190,47 @@ error:
     return 1;
 }
 
-int utf8_decode_const(const char* buffer, size_t len, size_t at, utf8_char *out) {
-    if (!buffer || len == 0 || at >= len || !out) return 1;
-    if (at <= len) return 1;
-    uint8_t b0 = buffer[at];
-    if (b0 <= 0x7F) {
-        *out = (utf8_char) b0;
-        at++;
-        return 0;
+void utf8_string_destroy(utf8_string *s) {
+    array_destroy(s);
+}
+
+utf8_string *utf8_string_create(const char* buffer, size_t len) {
+    if (len && !buffer) return NULL;
+    utf8_string *s = array_create(sizeof(utf8_char), len);
+    if (!s) return NULL;
+    size_t i = 0;
+    while (i < len) {
+        utf8_char c;
+        if (utf8_decode(buffer, len, &i, &c)) {
+            array_destroy(s);
+            return NULL;
+        }
+        if (array_push(s, &c)) {
+            array_destroy(s);
+            return NULL;
+        }
     }
-    if ((b0 >= 0xC2 && b0 <= 0xDF)) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (!is_valid_tail(b1)) goto error;
-        *out = ((b0 & 0b00011111) << 6) | (b1 & 0b00111111);
-        at++;
-        return 0;
+    return s;
+}
+
+void utf8_string_free(utf8_string *s) {
+    array_free(s);
+}
+
+int utf8_string_init(utf8_string *s, const char* buffer, size_t len) {
+    if (!s || (len && !buffer)) return 1;
+    if (array_init(s, sizeof(utf8_char), len)) return 1;
+    size_t i = 0;
+    while (i < len) {
+        utf8_char c;
+        if (utf8_decode(buffer, len, &i, &c)) {
+            array_free(s);
+            return 1;
+        }
+        if (array_push(s, &c)) {
+            array_free(s);
+            return 1;
+        }
     }
-    if (b0 == 0xE0) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (b1 < 0xA0 || b1 > 0xBF) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        utf8_char cp = ((b0 & 0b00001111) << 12) |
-                       ((b1 & 0b00111111) << 06) |
-                       ((b2 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    if (b0 == 0xED) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (b1 < 0x80 || b1 > 0x9F) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        utf8_char cp = ((b0 & 0b00001111) << 12) |
-                       ((b1 & 0b00111111) << 06) |
-                       ((b2 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    if (b0 >= 0xE1 && b0 <= 0xEC) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (!is_valid_tail(b1)) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        utf8_char cp = ((b0 & 0b00001111) << 12) |
-                       ((b1 & 0b00111111) << 06) |
-                       ((b2 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    if (b0 >= 0xEE && b0 <= 0xEF) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (!is_valid_tail(b1)) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        utf8_char cp = ((b0 & 0b00001111) << 12) |
-                       ((b1 & 0b00111111) << 06) |
-                       ((b2 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    if (b0 == 0xF0) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (b1 < 0x90 || b1 > 0xBF) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        if (++at >= len) goto error;
-        uint8_t b3 = buffer[at];
-        if (!is_valid_tail(b3)) goto error;
-        utf8_char cp = ((b0 & 0b00000111) << 18) |
-                       ((b1 & 0b00111111) << 12) |
-                       ((b2 & 0b00111111) << 06) |
-                       ((b3 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    if (b0 >= 0xF1 && b0 <= 0xF3) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (!is_valid_tail(b1)) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        if (++at >= len) goto error;
-        uint8_t b3 = buffer[at];
-        if (!is_valid_tail(b3)) goto error;
-        utf8_char cp = ((b0 & 0b00000111) << 18) |
-                       ((b1 & 0b00111111) << 12) |
-                       ((b2 & 0b00111111) << 06) |
-                       ((b3 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    if (b0 == 0xF4) {
-        if (++at >= len) goto error;
-        uint8_t b1 = buffer[at];
-        if (b1 < 0x80 || b1 > 0x8F) goto error;
-        if (++at >= len) goto error;
-        uint8_t b2 = buffer[at];
-        if (!is_valid_tail(b2)) goto error;
-        if (++at >= len) goto error;
-        uint8_t b3 = buffer[at];
-        if (!is_valid_tail(b3)) goto error;
-        utf8_char cp = ((b0 & 0b00000111) << 18) |
-                       ((b1 & 0b00111111) << 12) |
-                       ((b2 & 0b00111111) << 06) |
-                       ((b3 & 0b00111111) << 00);
-        if (cp >= 0xD800 && cp <= 0xDFFF) goto error;
-        *out = cp;
-        at++;
-        return 0;
-    }
-    goto error;
-error:
-    return 1;
+    return 0;
 }
